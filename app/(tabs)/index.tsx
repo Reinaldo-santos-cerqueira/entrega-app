@@ -65,7 +65,7 @@ export default function Home() {
           value={search}
           setValue={setSearch}
           placeholder="Digite o nome do produto"
-          LeftIcon={() => <Search />}
+          LeftIcon={() => <Search color={scheme === 'dark' ? '#FFFFFF' : '#000000'} size={20} />}
         />
         {loading ? (
           <Box flex={1} justifyContent="center" alignItems="center">

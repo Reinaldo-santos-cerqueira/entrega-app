@@ -13,7 +13,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { goBack } from 'expo-router/build/global-state/routing';
 import { ChevronLeft, MapPin } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
 import { useColorScheme, FlatList, Alert } from 'react-native';
 
 type AddressWithSelect = Address & { selected: boolean };
@@ -25,25 +26,28 @@ export default function Index() {
   const { setAddress, address } = useCartContext();
   const [addresses, setAddresses] = useState<AddressWithSelect[]>([]);
 
-  useEffect(() => {
-    const fetchAddress = async () => {
-      const { data, error } = await supabase
-        .from('address')
-        .select('*')
-        .eq('user_id', profile!.id);
-      if (error) {
-        Alert.alert('Erro' + error);
-      }
+  useFocusEffect(
+    useCallback(() => {
+      const fetchAddress = async () => {
+        const { data, error } = await supabase
+          .from('address')
+          .select('*')
+          .eq('user_id', profile!.id);
+        if (error) {
+          Alert.alert('Erro' + error);
+          return;
+        }
 
-      setAddresses(
-        data!.map((addr) => ({
-          ...addr,
-          selected: addr.id === address!.id,
-        })),
-      );
-    };
-    fetchAddress();
-  }, [address?.id]);
+        setAddresses(
+          data!.map((addr) => ({
+            ...addr,
+            selected: addr.id === address?.id,
+          })),
+        );
+      };
+      fetchAddress();
+    }, [address?.id]),
+  );
 
   const borderColor =
     scheme === 'dark'

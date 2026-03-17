@@ -23,7 +23,12 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ChevronDown, Plus } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { useColorScheme, FlatList, KeyboardAvoidingView, Platform } from 'react-native';
+import {
+  useColorScheme,
+  FlatList,
+  KeyboardAvoidingView,
+  Platform,
+} from 'react-native';
 import { useRouter } from 'expo-router';
 import { supabase } from '@/utils/supabase';
 
@@ -158,190 +163,193 @@ export default function Cart() {
   };
 
   return (
-    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: bgColor }}>
+    <SafeAreaView
+      edges={['top', 'bottom']}
+      style={{ flex: 1, backgroundColor: bgColor }}
+    >
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
-      <Box flex={1} paddingHorizontal="$5">
-        <Heading size="xl" marginBottom="$4">
-          Carrinho
-        </Heading>
-        <Box
-          width="100%"
-          alignItems="center"
-          justifyContent="center"
-          margin="$5"
-        >
-          {address != undefined ? (
-            <Pressable
-              display="flex"
-              flexDirection="row"
-              alignItems="center"
-              justifyContent="center"
-              gap="$2"
-              onPress={handleAddressSelect}
-            >
-              <Text color="$primary500">
-                {address.street}, {address.number}
-              </Text>
-              <Icon as={ChevronDown} color="$primary500" />
-            </Pressable>
-          ) : (
-            <Pressable
-              display="flex"
-              flexDirection="row"
-              alignItems="center"
-              justifyContent="center"
-              gap="$2"
-              onPress={handleProfileAddress}
-            >
-              <Text color="$primary500">Cadastre um endereço</Text>
-              <Icon as={Plus} color="$primary500" />
-            </Pressable>
-          )}
-        </Box>
-        <FlatList
-          data={product}
-          renderItem={({ item }: { item: CartItem }) => (
-            <CardProductCart item={item} />
-          )}
-          ItemSeparatorComponent={() => <Box height={20} />}
-          keyExtractor={(item: CartItem) => item.id.toString()}
-          style={{ flex: 1 }}
-        />
-
-        {/* Cupom */}
-        <Box paddingVertical="$2">
-          {appliedPromo ? (
-            <HStack
-              alignItems="center"
-              justifyContent="space-between"
-            >
-              <Text color="$success600" size="sm">
-                Cupom {appliedPromo.code} aplicado!
-              </Text>
-              <Pressable onPress={handleRemoveCoupon}>
-                <Text color="$error500" size="sm" fontWeight="bold">
-                  Remover
-                </Text>
-              </Pressable>
-            </HStack>
-          ) : (
-            <>
-              <HStack space="sm">
-                <Input flex={1} size="sm">
-                  <InputField
-                    placeholder="Código do cupom"
-                    value={couponCode}
-                    onChangeText={setCouponCode}
-                    autoCapitalize="characters"
-                  />
-                </Input>
-                <Button
-                  size="sm"
-                  onPress={handleApplyCoupon}
-                  isDisabled={couponLoading || !couponCode.trim()}
-                >
-                  <ButtonText>Aplicar</ButtonText>
-                </Button>
-              </HStack>
-              {couponError ? (
-                <Text color="$error500" size="xs" marginTop="$1">
-                  {couponError}
-                </Text>
-              ) : null}
-            </>
-          )}
-        </Box>
-
-        {/* Resumo */}
-        <Box padding="$2" gap="$1" paddingBottom="$3">
-          <HStack justifyContent="space-between">
-            <Text size="sm">Subtotal:</Text>
-            <Text size="sm">
-              R$ {getSubtotal().toFixed(2).replace('.', ',')}
-            </Text>
-          </HStack>
-          {appliedPromo && (
-            <HStack justifyContent="space-between">
-              <Text size="sm" color="$success600">
-                Desconto (
-                {appliedPromo.discount_type === 'PERCENTAGE'
-                  ? `${appliedPromo.discount_value}%`
-                  : `R$ ${appliedPromo.discount_value.toFixed(2).replace('.', ',')}`}
-                ):
-              </Text>
-              <Text size="sm" color="$success600">
-                -R$ {getDiscount().toFixed(2).replace('.', ',')}
-              </Text>
-            </HStack>
-          )}
-          <HStack justifyContent="space-between">
-            <Heading size="sm">Total:</Heading>
-            <Heading size="sm">
-              R$ {getTotal().toFixed(2).replace('.', ',')}
-            </Heading>
-          </HStack>
-
-          <Pressable
-            borderRadius={8}
-            bgColor={
-              product.length <= 0 || !address
-                ? '$warmGray700'
-                : '$success400'
-            }
-            height={40}
-            justifyContent="center"
+        <Box flex={1} paddingHorizontal="$5">
+          <Heading size="xl" marginBottom="$4">
+            Carrinho
+          </Heading>
+          <Box
+            width="100%"
             alignItems="center"
-            disabled={product.length <= 0 || !address}
-            marginTop="$2"
-            onPress={async () => {
-              if (address) {
-                await createRequest(
-                  profile!.id,
-                  product,
-                  address.id,
-                  getDiscount(),
-                  appliedPromo?.id,
-                );
-                setShowAlert(true);
-              }
-            }}
+            justifyContent="center"
+            margin="$5"
           >
-            <Heading size="md" color="$white">
-              Finalizar Compra
-            </Heading>
-          </Pressable>
-        </Box>
-      </Box>
+            {address != undefined ? (
+              <Pressable
+                display="flex"
+                flexDirection="row"
+                alignItems="center"
+                justifyContent="center"
+                gap="$2"
+                onPress={handleAddressSelect}
+              >
+                <Text color="$primary500">
+                  {address.street}, {address.number}
+                </Text>
+                <Icon as={ChevronDown} color="$primary500" />
+              </Pressable>
+            ) : (
+              <Pressable
+                display="flex"
+                flexDirection="row"
+                alignItems="center"
+                justifyContent="center"
+                gap="$2"
+                onPress={handleProfileAddress}
+              >
+                <Text color="$primary500">Cadastre um endereço</Text>
+                <Icon as={Plus} color="$primary500" />
+              </Pressable>
+            )}
+          </Box>
+          <FlatList
+            data={product}
+            renderItem={({ item }: { item: CartItem }) => (
+              <CardProductCart item={item} />
+            )}
+            ItemSeparatorComponent={() => <Box height={20} />}
+            keyExtractor={(item: CartItem) => item.id.toString()}
+            style={{ flex: 1 }}
+          />
 
-      <AlertDialog
-        isOpen={showAlert}
-        onClose={() => setShowAlert(false)}
-      >
-        <AlertDialogBackdrop />
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <Heading>Sucesso</Heading>
-          </AlertDialogHeader>
-          <AlertDialogBody>
-            <Text>Pedido realizado com sucesso!</Text>
-          </AlertDialogBody>
-          <AlertDialogFooter>
-            <Button
-              onPress={() => {
-                setShowAlert(false);
-                setProduct([]);
-                setAppliedPromo(null);
-                setCouponCode('');
+          {/* Cupom */}
+          <Box paddingVertical="$2">
+            {appliedPromo ? (
+              <HStack
+                alignItems="center"
+                justifyContent="space-between"
+              >
+                <Text color="$success600" size="sm">
+                  Cupom {appliedPromo.code} aplicado!
+                </Text>
+                <Pressable onPress={handleRemoveCoupon}>
+                  <Text color="$error500" size="sm" fontWeight="bold">
+                    Remover
+                  </Text>
+                </Pressable>
+              </HStack>
+            ) : (
+              <>
+                <HStack space="sm">
+                  <Input flex={1} size="sm">
+                    <InputField
+                      placeholder="Código do cupom"
+                      value={couponCode}
+                      onChangeText={setCouponCode}
+                      autoCapitalize="characters"
+                    />
+                  </Input>
+                  <Button
+                    size="sm"
+                    onPress={handleApplyCoupon}
+                    isDisabled={couponLoading || !couponCode.trim()}
+                  >
+                    <ButtonText>Aplicar</ButtonText>
+                  </Button>
+                </HStack>
+                {couponError ? (
+                  <Text color="$error500" size="xs" marginTop="$1">
+                    {couponError}
+                  </Text>
+                ) : null}
+              </>
+            )}
+          </Box>
+
+          {/* Resumo */}
+          <Box padding="$2" gap="$1" paddingBottom="$10">
+            <HStack justifyContent="space-between">
+              <Text size="sm">Subtotal:</Text>
+              <Text size="sm">
+                R$ {getSubtotal().toFixed(2).replace('.', ',')}
+              </Text>
+            </HStack>
+            {appliedPromo && (
+              <HStack justifyContent="space-between">
+                <Text size="sm" color="$success600">
+                  Desconto (
+                  {appliedPromo.discount_type === 'PERCENTAGE'
+                    ? `${appliedPromo.discount_value}%`
+                    : `R$ ${appliedPromo.discount_value.toFixed(2).replace('.', ',')}`}
+                  ):
+                </Text>
+                <Text size="sm" color="$success600">
+                  -R$ {getDiscount().toFixed(2).replace('.', ',')}
+                </Text>
+              </HStack>
+            )}
+            <HStack justifyContent="space-between">
+              <Heading size="sm">Total:</Heading>
+              <Heading size="sm">
+                R$ {getTotal().toFixed(2).replace('.', ',')}
+              </Heading>
+            </HStack>
+
+            <Pressable
+              borderRadius={8}
+              bgColor={
+                product.length <= 0 || !address
+                  ? '$warmGray700'
+                  : '$success400'
+              }
+              height={40}
+              justifyContent="center"
+              alignItems="center"
+              disabled={product.length <= 0 || !address}
+              marginTop="$2"
+              onPress={async () => {
+                if (address) {
+                  await createRequest(
+                    profile!.id,
+                    product,
+                    address.id,
+                    getDiscount(),
+                    appliedPromo?.id,
+                  );
+                  setShowAlert(true);
+                }
               }}
             >
-              <ButtonText>OK</ButtonText>
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+              <Heading size="md" color="$white">
+                Finalizar Compra
+              </Heading>
+            </Pressable>
+          </Box>
+        </Box>
+
+        <AlertDialog
+          isOpen={showAlert}
+          onClose={() => setShowAlert(false)}
+        >
+          <AlertDialogBackdrop />
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <Heading>Sucesso</Heading>
+            </AlertDialogHeader>
+            <AlertDialogBody>
+              <Text>Pedido realizado com sucesso!</Text>
+            </AlertDialogBody>
+            <AlertDialogFooter>
+              <Button
+                onPress={() => {
+                  setShowAlert(false);
+                  setProduct([]);
+                  setAppliedPromo(null);
+                  setCouponCode('');
+                }}
+              >
+                <ButtonText>OK</ButtonText>
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );

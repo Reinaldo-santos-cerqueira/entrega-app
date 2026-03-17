@@ -73,7 +73,8 @@ const getRequest = async (idUser: string): Promise<IRequest[]> => {
   const { data, error } = await supabase
     .from('request')
     .select('*')
-    .eq('id_user', idUser);
+    .eq('id_user', idUser)
+    .order('created_at', { ascending: false });
 
   if (error) {
     return [];

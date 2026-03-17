@@ -41,7 +41,7 @@ export const TextField: React.FC<ITextField> = (props) => {
           value={value}
           onChangeText={setValue}
           secureTextEntry={secureTextEntry}
-          placeholderTextColor="$textSecondary"
+
         />
         {RightIcon && <RightIcon />}
       </Input>

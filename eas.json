@@ -1,0 +1,22 @@
+{
+  "build": {
+    "preview": {
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://xcrvgwpikslutiirrgbd.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_KEY": "sb_publishable_46nWOyldN1d5ADDs5joc-A_k8q8LAfp"
+      }
+    },
+    "production": {
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://xcrvgwpikslutiirrgbd.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_KEY": "sb_publishable_46nWOyldN1d5ADDs5joc-A_k8q8LAfpsua_anon_key_aqui"
+      }
+    }
+  }
+}

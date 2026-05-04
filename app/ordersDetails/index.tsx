@@ -1,4 +1,11 @@
 import { supabase } from '@/utils/supabase';
+import { getCompany, Company } from '@/api/company';
+import {
+  geocodeAddress,
+  Coords,
+  calculateDistanceKm,
+} from '@/utils/geo';
+import { getRoute, RouteResult } from '@/utils/route';
 import {
   Box,
   Heading,
@@ -6,7 +13,6 @@ import {
   ScrollView,
   VStack,
   HStack,
-  Image,
   Badge,
   BadgeText,
   Divider,
@@ -14,10 +20,23 @@ import {
   ButtonText,
 } from '@gluestack-ui/themed';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { TouchableOpacity, useColorScheme } from 'react-native';
-import { useEffect, useState } from 'react';
+import {
+  TouchableOpacity,
+  useColorScheme,
+  Dimensions,
+  StyleSheet,
+  View,
+} from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocalSearchParams, router } from 'expo-router';
-import { ArrowLeft, ChevronLeft } from 'lucide-react-native';
+import { ChevronLeft, Building, Home } from 'lucide-react-native';
+import MapView, {
+  Marker,
+  Polyline,
+  PROVIDER_DEFAULT,
+  AnimatedRegion,
+} from 'react-native-maps';
+import { Navigation } from 'lucide-react-native';
 
 type OrderStatus =
   | 'PENDING'
@@ -64,6 +83,8 @@ type Order = {
   created_at: string;
   status: OrderStatus;
   discount_amount: number;
+  freight: number;
+  delivery_code: string | null;
   address: Address;
   driver?: Driver;
   request_item: OrderItem[];
@@ -75,12 +96,90 @@ export default function OrderDetails() {
   const { id } = useLocalSearchParams();
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
+  const [company, setCompany] = useState<Company | null>(null);
+  const [addrCoords, setAddrCoords] = useState<Coords | null>(null);
+  const [routeData, setRouteData] = useState<RouteResult | null>(
+    null,
+  );
+  const [driverCoords, setDriverCoords] = useState<Coords | null>(
+    null,
+  );
+  const mapRef = useRef<MapView>(null);
 
   useEffect(() => {
-    if (id) {
-      fetchOrderDetails();
-    }
+    if (id) fetchOrderDetails();
   }, [id]);
+
+  // Busca company + geocode + rota quando order carrega
+  useEffect(() => {
+    if (!order?.address) return;
+    let cancelled = false;
+
+    (async () => {
+      const [comp, coords] = await Promise.all([
+        getCompany(),
+        geocodeAddress(order.address),
+      ]);
+
+      if (cancelled) return;
+      setCompany(comp);
+      setAddrCoords(coords);
+
+      if (comp && coords) {
+        const origin = {
+          latitude: comp.latitude,
+          longitude: comp.longitude,
+        };
+        const result = await getRoute(origin, coords);
+        if (!cancelled) setRouteData(result);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [order?.id]);
+
+  // Realtime driver location
+  useEffect(() => {
+    if (!order?.driver || order.status !== 'IN_TRANSIT') return;
+
+    // Busca posição inicial
+    supabase
+      .from('driver_location')
+      .select('latitude, longitude')
+      .eq('id_driver', order.driver.id)
+      .single()
+      .then(({ data }) => {
+        if (data)
+          setDriverCoords({
+            latitude: data.latitude,
+            longitude: data.longitude,
+          });
+      });
+
+    // Escuta atualizações em tempo real
+    const channel = supabase
+      .channel(`driver-loc-${order.driver.id}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'driver_location',
+          filter: `id_driver=eq.${order.driver.id}`,
+        },
+        (payload: any) => {
+          const { latitude, longitude } = payload.new;
+          setDriverCoords({ latitude, longitude });
+        },
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [order?.driver?.id, order?.status]);
 
   const fetchOrderDetails = async () => {
     try {
@@ -92,35 +191,17 @@ export default function OrderDetails() {
           created_at,
           status,
           discount_amount,
+          freight,
+          delivery_code,
           address:id_address(
-            id,
-            street,
-            number,
-            district,
-            city,
-            state,
-            cep,
-            complement
+            id, street, number, district, city, state, cep, complement
           ),
           driver:id_driver(
-            id,
-            full_name,
-            phone,
-            plate,
-            vehicle,
-            cpf,
-            email
+            id, full_name, phone, plate, vehicle, cpf, email
           ),
           request_item(
-            id,
-            quantity,
-            product:id_product(
-              id,
-              title,
-              price,
-              describe,
-              image
-            )
+            id, quantity,
+            product:id_product(id, title, price, describe, image)
           )
         `,
         )
@@ -130,13 +211,13 @@ export default function OrderDetails() {
       if (error) {
         console.error('Erro ao buscar detalhes do pedido:', error);
       } else if (data) {
-        console.log(data);
-
         setOrder({
           id: data.id,
           created_at: data.created_at,
           status: data.status,
           discount_amount: data.discount_amount,
+          freight: data.freight ?? 0,
+          delivery_code: data.delivery_code ?? null,
           address: Array.isArray(data.address)
             ? data.address[0]
             : (data.address ?? null),
@@ -160,58 +241,47 @@ export default function OrderDetails() {
   };
 
   const getStatusColor = (status: OrderStatus) => {
-    switch (status) {
-      case 'PENDING':
-        return '$warning500';
-      case 'BEING_DONE':
-        return '$info500';
-      case 'IN_TRANSIT':
-        return '$primary500';
-      case 'DELIVERED':
-        return '$success500';
-      case 'CANCELLED':
-        return '$error500';
-      default:
-        return '$gray500';
-    }
+    const map: Record<string, string> = {
+      PENDING: '$warning500',
+      BEING_DONE: '$info500',
+      IN_TRANSIT: '$primary500',
+      DELIVERED: '$success500',
+      CANCELLED: '$error500',
+    };
+    return map[status] ?? '$gray500';
   };
 
   const getStatusText = (status: OrderStatus) => {
-    switch (status) {
-      case 'PENDING':
-        return 'Pendente';
-      case 'BEING_DONE':
-        return 'Sendo feito';
-      case 'IN_TRANSIT':
-        return 'Em Trânsito';
-      case 'DELIVERED':
-        return 'Entregue';
-      case 'CANCELLED':
-        return 'Cancelado';
-      default:
-        return status;
-    }
+    const map: Record<string, string> = {
+      PENDING: 'Pendente',
+      BEING_DONE: 'Sendo feito',
+      IN_TRANSIT: 'Em Trânsito',
+      DELIVERED: 'Entregue',
+      CANCELLED: 'Cancelado',
+    };
+    return map[status] ?? status;
   };
 
   const calculateTotal = (
     items: OrderItem[],
     discount: number = 0,
+    shipping: number = 0,
   ) => {
-    const subtotal = items.reduce((total, item) => {
-      return total + item.product.price * item.quantity;
-    }, 0);
-    return subtotal - discount;
+    const subtotal = items.reduce(
+      (total, item) => total + item.product.price * item.quantity,
+      0,
+    );
+    return subtotal - discount + shipping;
   };
 
-  const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString('pt-BR', {
+  const formatDate = (dateString: string) =>
+    new Date(dateString).toLocaleDateString('pt-BR', {
       day: '2-digit',
       month: '2-digit',
       year: 'numeric',
       hour: '2-digit',
       minute: '2-digit',
     });
-  };
 
   if (loading) {
     return (
@@ -238,12 +308,27 @@ export default function OrderDetails() {
     );
   }
 
+  const showMap = company && addrCoords;
+  const distanceKm =
+    company && addrCoords
+      ? calculateDistanceKm(
+          {
+            latitude: company.latitude,
+            longitude: company.longitude,
+          },
+          addrCoords,
+        )
+      : null;
+
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: bgColor }}>
       <Box flex={1}>
         <HStack alignItems="center" padding="$4" space="md">
           <TouchableOpacity onPress={() => router.back()}>
-            <ChevronLeft size={20} />
+            <ChevronLeft
+              color={scheme === 'dark' ? '#FFF' : '#000'}
+              size={20}
+            />
           </TouchableOpacity>
           <Heading size="xl" flex={1}>
             Pedido #{order.id}
@@ -261,98 +346,115 @@ export default function OrderDetails() {
           showsVerticalScrollIndicator={false}
         >
           <VStack space="lg">
-            <Box borderRadius="$lg" padding="$4">
-              <VStack space="sm">
-                <Text fontWeight="bold" size="lg">
-                  Informações do Pedido
-                </Text>
-                <HStack justifyContent="space-between">
-                  <Text>Data do Pedido:</Text>
-                  <Text fontWeight="bold">
-                    {formatDate(order.created_at)}
-                  </Text>
-                </HStack>
-                <HStack justifyContent="space-between">
-                  <Text>Status:</Text>
-                  <Text fontWeight="bold">
-                    {getStatusText(order.status)}
-                  </Text>
-                </HStack>
-              </VStack>
-            </Box>
-
-            <Box borderRadius="$lg" padding="$4">
-              <VStack space="md">
-                <Text fontWeight="bold" size="lg">
-                  Itens do Pedido
-                </Text>
-                {order.request_item.map((item, index) => (
-                  <VStack key={item.id} space="sm">
-                    <HStack space="md" alignItems="center">
-                      <Image
-                        source={{ uri: item.product.image }}
-                        alt={item.product.title}
-                        width={80}
-                        height={80}
-                        borderRadius={8}
-                      />
-                      <VStack flex={1} space="xs">
-                        <Text
-                          fontWeight="bold"
-                          size="md"
-                          numberOfLines={2}
-                        >
-                          {item.product.title}
-                        </Text>
-                        <Text size="sm" numberOfLines={3}>
-                          {item.product.describe}
-                        </Text>
-                        <HStack
-                          justifyContent="space-between"
-                          alignItems="center"
-                        >
-                          <Text size="sm">
-                            Quantidade: {item.quantity}
-                          </Text>
-                          <Text fontWeight="bold" size="md">
-                            R${' '}
-                            {(item.product.price * item.quantity)
-                              .toFixed(2)
-                              .replace('.', ',')}
-                          </Text>
-                        </HStack>
-                      </VStack>
-                    </HStack>
-                    {index < order.request_item.length - 1 && (
-                      <Divider marginVertical="$2" />
-                    )}
-                  </VStack>
-                ))}
-              </VStack>
-            </Box>
-
-            {order.address && (
+            {/* Mapa + Tempo estimado */}
+            {showMap && (
               <Box borderRadius="$lg" padding="$4">
-                <VStack space="sm">
-                  <Text fontWeight="bold" size="lg">
-                    Endereço de Entrega
-                  </Text>
-                  <VStack space="xs">
-                    <Text size="md">
-                      {order.address.street}, {order.address.number}
-                      {order.address.complement &&
-                        ` - ${order.address.complement}`}
+                <Text fontWeight="bold" size="lg" marginBottom="$3">
+                  Mapa da Entrega
+                </Text>
+
+                {routeData && routeData.durationMin > 0 && (
+                  <HStack
+                    justifyContent="space-between"
+                    marginBottom="$3"
+                    alignItems="center"
+                  >
+                    {distanceKm !== null && (
+                      <Text
+                        size="sm"
+                        color="$primary500"
+                        fontWeight="bold"
+                      >
+                        📍 {distanceKm.toFixed(1).replace('.', ',')}{' '}
+                        km
+                      </Text>
+                    )}
+                    <Text
+                      size="sm"
+                      color="$primary500"
+                      fontWeight="bold"
+                    >
+                      🕐 ~{routeData.durationMin} min
                     </Text>
-                    <Text size="md">{order.address.district}</Text>
-                    <Text size="md">
-                      {order.address.city} - {order.address.state}
-                    </Text>
-                    <Text size="md">CEP: {order.address.cep}</Text>
-                  </VStack>
-                </VStack>
+                  </HStack>
+                )}
+
+                <Box borderRadius="$lg" overflow="hidden">
+                  <MapView
+                    ref={mapRef}
+                    provider={PROVIDER_DEFAULT}
+                    style={{
+                      width: Dimensions.get('window').width - 64,
+                      height: 400,
+                    }}
+                    initialRegion={{
+                      latitude:
+                        (company.latitude + addrCoords.latitude) / 2,
+                      longitude:
+                        (company.longitude + addrCoords.longitude) / 2,
+                      latitudeDelta: 0.01,
+                      longitudeDelta: 0.01,
+                    }}
+                    onMapReady={() => {
+                      const points = [
+                        { latitude: company.latitude, longitude: company.longitude },
+                        addrCoords,
+                      ];
+                      if (driverCoords) points.push(driverCoords);
+                      mapRef.current?.fitToCoordinates(points, {
+                        edgePadding: { top: 50, right: 50, bottom: 50, left: 50 },
+                        animated: false,
+                      });
+                    }}
+                  >
+                    <Marker
+                      coordinate={{
+                        latitude: company.latitude,
+                        longitude: company.longitude,
+                      }}
+                      title={company.name}
+                      description="Loja"
+                    >
+                      <View style={styles.marker}>
+                        <Building size={22} color="#FF7A00" />
+                      </View>
+                    </Marker>
+                    <Marker
+                      coordinate={addrCoords}
+                      title="Entrega"
+                      description={`${order.address.street}, ${order.address.number}`}
+                    >
+                      <View style={styles.marker}>
+                        <Home size={22} color="#EF4444" />
+                      </View>
+                    </Marker>
+                    {routeData && routeData.coords.length > 0 && (
+                      <Polyline
+                        coordinates={routeData.coords}
+                        strokeColor="#FF7A00"
+                        strokeWidth={4}
+                      />
+                    )}
+                    {driverCoords &&
+                      order.status === 'IN_TRANSIT' && (
+                        <Marker
+                          coordinate={driverCoords}
+                          title={
+                            order.driver?.full_name ?? 'Entregador'
+                          }
+                          description="Em trânsito"
+                        >
+                          <View style={styles.driverMarker}>
+                            <Navigation size={20} color="#FFFFFF" />
+                          </View>
+                        </Marker>
+                      )}
+                  </MapView>
+                </Box>
               </Box>
             )}
 
+            {/* Entregador */}
             {order.driver && (
               <Box borderRadius="$lg" padding="$4">
                 <VStack space="sm">
@@ -364,7 +466,7 @@ export default function OrderDetails() {
                       justifyContent="space-between"
                       alignItems="center"
                     >
-                      <Text>Nome: </Text>
+                      <Text>Nome:</Text>
                       <Text
                         fontWeight="bold"
                         numberOfLines={1}
@@ -397,6 +499,104 @@ export default function OrderDetails() {
               </Box>
             )}
 
+            {/* Informações do Pedido */}
+            <Box borderRadius="$lg" padding="$4">
+              <VStack space="sm">
+                <Text fontWeight="bold" size="lg">
+                  Informações do Pedido
+                </Text>
+                <HStack justifyContent="space-between">
+                  <Text>Data do Pedido:</Text>
+                  <Text fontWeight="bold">
+                    {formatDate(order.created_at)}
+                  </Text>
+                </HStack>
+                <HStack justifyContent="space-between">
+                  <Text>Status:</Text>
+                  <Text fontWeight="bold">
+                    {getStatusText(order.status)}
+                  </Text>
+                </HStack>
+                {order.delivery_code && (
+                  <HStack justifyContent="space-between">
+                    <Text>Código de Entrega:</Text>
+                    <Text fontWeight="bold">
+                      {order.delivery_code}
+                    </Text>
+                  </HStack>
+                )}
+              </VStack>
+            </Box>
+
+            {/* Itens do Pedido */}
+            <Box borderRadius="$lg" padding="$4">
+              <Text fontWeight="bold" size="lg" marginBottom="$3">
+                Itens do Pedido
+              </Text>
+              <HStack
+                justifyContent="space-between"
+                marginBottom="$2"
+              >
+                <Text fontWeight="bold" flex={2}>
+                  Item
+                </Text>
+                <Text fontWeight="bold" flex={1} textAlign="center">
+                  Preço
+                </Text>
+                <Text fontWeight="bold" flex={1} textAlign="right">
+                  Qtd
+                </Text>
+              </HStack>
+              <Divider />
+              {order.request_item.map((item) => (
+                <VStack key={item.id}>
+                  <HStack
+                    justifyContent="space-between"
+                    paddingVertical="$2"
+                    alignItems="center"
+                  >
+                    <Text flex={2} numberOfLines={2} size="sm">
+                      {item.product.title}
+                    </Text>
+                    <Text flex={1} textAlign="center" size="sm">
+                      R${' '}
+                      {item.product.price
+                        .toFixed(2)
+                        .replace('.', ',')}
+                    </Text>
+                    <Text flex={1} textAlign="right" size="sm">
+                      {item.quantity}
+                    </Text>
+                  </HStack>
+                  <Divider />
+                </VStack>
+              ))}
+            </Box>
+
+            {/* Endereço */}
+            {order.address && (
+              <Box borderRadius="$lg" padding="$4">
+                <VStack space="sm">
+                  <Text fontWeight="bold" size="lg">
+                    Endereço de Entrega
+                  </Text>
+                  <VStack space="xs">
+                    <Text size="md">
+                      {order.address.street}, {order.address.number}
+                      {order.address.complement &&
+                        ` - ${order.address.complement}`}
+                    </Text>
+                    <Text size="md">{order.address.district}</Text>
+                    <Text size="md">
+                      {order.address.city} - {order.address.state}
+                    </Text>
+                    <Text size="md">CEP: {order.address.cep}</Text>
+                  </VStack>
+                </VStack>
+              </Box>
+            )}
+
+            {/* Resumo */}
             <Box borderRadius="$lg" padding="$4">
               <VStack space="sm">
                 <Text fontWeight="bold" size="lg">
@@ -408,8 +608,7 @@ export default function OrderDetails() {
                     R${' '}
                     {order.request_item
                       .reduce(
-                        (total, item) =>
-                          total + item.product.price * item.quantity,
+                        (t, i) => t + i.product.price * i.quantity,
                         0,
                       )
                       .toFixed(2)
@@ -427,6 +626,14 @@ export default function OrderDetails() {
                     </Text>
                   </HStack>
                 )}
+                {order.freight > 0 && (
+                  <HStack justifyContent="space-between">
+                    <Text>Frete:</Text>
+                    <Text>
+                      R$ {order.freight.toFixed(2).replace('.', ',')}
+                    </Text>
+                  </HStack>
+                )}
                 <Divider />
                 <HStack justifyContent="space-between">
                   <Text fontWeight="bold" size="lg">
@@ -441,6 +648,7 @@ export default function OrderDetails() {
                     {calculateTotal(
                       order.request_item,
                       order.discount_amount,
+                      order.freight,
                     )
                       .toFixed(2)
                       .replace('.', ',')}
@@ -454,3 +662,20 @@ export default function OrderDetails() {
     </SafeAreaView>
   );
 }
+
+const styles = StyleSheet.create({
+  marker: {
+    backgroundColor: 'white',
+    borderRadius: 20,
+    padding: 4,
+    borderWidth: 2,
+    borderColor: '#FF7A00',
+  },
+  driverMarker: {
+    backgroundColor: '#3B82F6',
+    borderRadius: 20,
+    padding: 6,
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+  },
+});

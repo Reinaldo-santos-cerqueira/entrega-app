@@ -1,10 +1,46 @@
 import { Address } from '@/hooks/useAuthContext';
 import { CartContext, CartItem } from '@/hooks/useCartContext';
-import { PropsWithChildren, useState } from 'react';
+import { getCompany } from '@/api/company';
+import { geocodeAddress, calculateDistanceKm } from '@/utils/geo';
+import { PropsWithChildren, useEffect, useState } from 'react';
 
 export const CartProvider = ({ children }: PropsWithChildren) => {
   const [product, setProduct] = useState<CartItem[]>([]);
   const [address, setAddress] = useState<Address | null>(null);
+  const [shippingCost, setShippingCost] = useState(0);
+
+  useEffect(() => {
+    if (!address) {
+      setShippingCost(0);
+      return;
+    }
+
+    let cancelled = false;
+
+    const calcShipping = async () => {
+      const [company, clientCoords] = await Promise.all([
+        getCompany(),
+        geocodeAddress(address),
+      ]);
+
+      if (cancelled || !company || !clientCoords) return;
+
+      const distKm = calculateDistanceKm(
+        { latitude: company.latitude, longitude: company.longitude },
+        clientCoords,
+      );
+
+      setShippingCost(
+        Math.round(distKm * company.shipping_cost * 100) / 100,
+      );
+    };
+
+    calcShipping();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [address?.id]);
 
   const addRemoveProductOnCart = (
     product: CartItem,
@@ -51,6 +87,7 @@ export const CartProvider = ({ children }: PropsWithChildren) => {
         addRemoveProductOnCart,
         address,
         setAddress,
+        shippingCost,
       }}
     >
       {children}

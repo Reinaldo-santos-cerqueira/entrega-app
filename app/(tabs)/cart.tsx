@@ -45,7 +45,7 @@ export default function Cart() {
   const router = useRouter();
   const scheme = useColorScheme();
   const bgColor = scheme === 'dark' ? '#0F172A' : '#FFFFFF';
-  const { product, setProduct, address, setAddress } =
+  const { product, setProduct, address, setAddress, shippingCost } =
     useCartContext();
   const { profile } = useAuthContext();
 
@@ -80,7 +80,7 @@ export default function Cart() {
   };
 
   const getTotal = () => {
-    return getSubtotal() - getDiscount();
+    return getSubtotal() - getDiscount() + shippingCost;
   };
 
   const handleApplyCoupon = async () => {
@@ -164,7 +164,7 @@ export default function Cart() {
 
   return (
     <SafeAreaView
-      edges={['top', 'bottom']}
+      edges={['top']}
       style={{ flex: 1, backgroundColor: bgColor }}
     >
       <KeyboardAvoidingView
@@ -179,7 +179,7 @@ export default function Cart() {
             width="100%"
             alignItems="center"
             justifyContent="center"
-            margin="$5"
+            marginBottom={'$3'}
           >
             {address != undefined ? (
               <Pressable
@@ -219,7 +219,6 @@ export default function Cart() {
             style={{ flex: 1 }}
           />
 
-          {/* Cupom */}
           <Box paddingVertical="$2">
             {appliedPromo ? (
               <HStack
@@ -264,7 +263,7 @@ export default function Cart() {
           </Box>
 
           {/* Resumo */}
-          <Box padding="$2" gap="$1" paddingBottom="$10">
+          <Box padding="$2" gap="$1">
             <HStack justifyContent="space-between">
               <Text size="sm">Subtotal:</Text>
               <Text size="sm">
@@ -285,6 +284,14 @@ export default function Cart() {
                 </Text>
               </HStack>
             )}
+            <HStack justifyContent="space-between">
+              <Text size="sm">Frete:</Text>
+              <Text size="sm">
+                {shippingCost > 0
+                  ? `R$ ${shippingCost.toFixed(2).replace('.', ',')}`
+                  : 'Calculando...'}
+              </Text>
+            </HStack>
             <HStack justifyContent="space-between">
               <Heading size="sm">Total:</Heading>
               <Heading size="sm">
@@ -312,6 +319,7 @@ export default function Cart() {
                     address.id,
                     getDiscount(),
                     appliedPromo?.id,
+                    shippingCost,
                   );
                   setShowAlert(true);
                 }

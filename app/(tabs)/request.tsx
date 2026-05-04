@@ -10,8 +10,9 @@ import {
   Spinner,
 } from '@gluestack-ui/themed';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useEffect, useState } from 'react';
-import { useColorScheme } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useColorScheme, AppState } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 
 export default function Request() {
   const scheme = useColorScheme();
@@ -20,19 +21,36 @@ export default function Request() {
   const { profile } = useAuthContext();
   const { product } = useCartContext();
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const fetchData = useCallback(async () => {
+    try {
+      const data = await getRequest(profile!.id);
+      setRequest(data);
+    } catch {
+      setRequest([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [profile?.id]);
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await fetchData();
+    setRefreshing(false);
+  }, [fetchData]);
 
   useEffect(() => {
-    const fetchData = async () => {
-      await getRequest(profile!.id)
-        .then((data) => {
-          setRequest(data);
-          setLoading(true);
-        })
-        .catch(() => setRequest([]))
-        .finally(() => setLoading(false));
-    };
     fetchData();
   }, [product]);
+
+  useFocusEffect(
+    useCallback(() => {
+      fetchData();
+      const interval = setInterval(fetchData, 60000);
+      return () => clearInterval(interval);
+    }, [fetchData]),
+  );
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: bgColor }}>
@@ -46,7 +64,7 @@ export default function Request() {
             <Text>Carregando...</Text>
           </Box>
         ) : (
-          <ScrollViewRequest data={request} />
+          <ScrollViewRequest data={request} refreshing={refreshing} onRefresh={onRefresh} />
         )}
       </Box>
     </SafeAreaView>

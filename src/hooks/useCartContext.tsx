@@ -9,6 +9,7 @@ export interface CartTypes {
   setProduct: React.Dispatch<React.SetStateAction<CartItem[]>>;
   setAddress: React.Dispatch<React.SetStateAction<Address | null>>;
   address: Address | null;
+  shippingCost: number;
   addRemoveProductOnCart: (
     product: CartItem,
     type: 'add' | 'remove',
@@ -24,6 +25,7 @@ export const CartContext = createContext<CartTypes>({
   ) => {},
   setAddress: () => {},
   address: null,
+  shippingCost: 0,
 });
 
 export const useCartContext = () => useContext(CartContext);

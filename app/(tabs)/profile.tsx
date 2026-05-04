@@ -316,11 +316,7 @@ export default function Profile() {
                 </Text>
               )}
 
-              <Button
-                marginTop="auto"
-                marginBottom="$5"
-                onPress={handleNext}
-              >
+              <Button marginTop="auto" onPress={handleNext}>
                 <ButtonText>Próximo</ButtonText>
               </Button>
             </VStack>
@@ -541,7 +537,13 @@ export default function Profile() {
                 })}
               </ScrollView>
 
-              <HStack space="md" marginBottom="$4">
+              <Box
+                gap={'$4'}
+                height={0}
+                display="flex"
+                flexDirection="row"
+                marginBottom={Platform.OS === 'ios' ? 0 : '$2'}
+              >
                 <Button
                   flex={1}
                   variant="outline"
@@ -558,7 +560,7 @@ export default function Profile() {
                     {loading ? 'Carregando...' : 'Salvar'}
                   </ButtonText>
                 </Button>
-              </HStack>
+              </Box>
             </VStack>
           )}
         </Box>

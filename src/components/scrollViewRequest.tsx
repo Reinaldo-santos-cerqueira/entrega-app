@@ -5,6 +5,8 @@ import { CardItemRequest } from './cardRequest';
 
 interface Iprops {
   data?: IRequest[];
+  refreshing?: boolean;
+  onRefresh?: () => void;
 }
 
 const ScrollViewRequest: React.FC<Iprops> = (props) => {
@@ -16,6 +18,8 @@ const ScrollViewRequest: React.FC<Iprops> = (props) => {
       showsVerticalScrollIndicator={false}
       renderItem={({ item }) => <CardItemRequest item={item} />}
       keyExtractor={(item) => item.id.toString()}
+      refreshing={props.refreshing ?? false}
+      onRefresh={props.onRefresh}
     />
   );
 };

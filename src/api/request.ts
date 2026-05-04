@@ -13,11 +13,19 @@ const createRequest = async (
   id_address: number,
   discount_amount: number = 0,
   promo_code_id?: number,
+  freight: number = 0,
 ): Promise<ICreateRequest> => {
   const { data, error } = await supabase
     .from('request')
-    .insert({ id_user: idUser, id_address, discount_amount })
+    .insert({
+      id_user: idUser,
+      id_address,
+      discount_amount,
+      freight,
+    })
     .select('id');
+
+  console.log(error);
 
   if (error) {
     return { message: error.message, code: error.code, error: true };

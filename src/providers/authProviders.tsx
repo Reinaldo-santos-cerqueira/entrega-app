@@ -61,31 +61,39 @@ export default function AuthProvider({
   }, []);
 
   useEffect(() => {
+    if (!session) {
+      setProfile(null);
+      return;
+    }
+
+    let cancelled = false;
+
     const fetchProfile = async () => {
       setIsLoading(true);
 
-      if (session) {
-        const { data } = await supabase
-          .from('profiles')
-          .select('*')
-          .eq('id', session.user.id)
-          .single();
+      const { data } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', session.user.id)
+        .single();
 
-        const { data: dataAddress } = await supabase
-          .from('address')
-          .select('*')
-          .eq('user_id', session.user.id);
+      const { data: dataAddress } = await supabase
+        .from('address')
+        .select('*')
+        .eq('user_id', session.user.id);
 
-        setProfile({ ...data, address: dataAddress });
-      } else {
-        setProfile(null);
+      if (!cancelled) {
+        setProfile(data ? { ...data, address: dataAddress ?? [] } : null);
+        setIsLoading(false);
       }
-
-      setIsLoading(false);
     };
 
     fetchProfile();
-  }, [session]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [session?.user?.id]);
 
   const refreshProfile = async () => {
     if (session) {
